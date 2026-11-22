@@ -38,7 +38,9 @@ type Step struct {
 	// Bind names the references this step creates, one per field tmux prints
 	// for its -P -F format.
 	Bind []string
-	// Guard is a target that must still exist, or the step is skipped.
+	// Guard is the target of a kill step. When tmux reports it can't find the
+	// target, something already closed it, and the step is skipped rather than
+	// failing. A guard still holding an unbound reference is skipped unrun.
 	Guard string
 	// Shown is false for mechanics nobody asked for, such as placeholders.
 	Shown bool
@@ -632,20 +634,12 @@ func (d *differ) allPanesFromBase(w tree.Window) bool {
 	return true
 }
 
-// present reports whether a session, window or pane id is on the server.
-// display-message cannot answer this: it resolves its target with
-// CMD_FIND_CANFAIL, so a missing pane falls back to another rather than failing.
-func present(ctx context.Context, r Runner, id string) bool {
-	out, err := r.Run(ctx, "list-panes", "-a", "-F", "#{session_id} #{window_id} #{pane_id}")
-	if err != nil {
-		return false
-	}
-	for _, field := range strings.Fields(out) {
-		if field == id {
-			return true
-		}
-	}
-	return false
+// targetGone reports whether a step failed because tmux could not find its
+// target. kill-session, kill-window and kill-pane resolve their target
+// strictly and fail with "can't find session", "can't find window" or "can't
+// find pane", unlike display-message, which falls back to another pane.
+func targetGone(err error) bool {
+	return strings.Contains(err.Error(), "can't find ")
 }
 
 // Apply runs the steps in order and stops at the first failure, returning how
@@ -666,7 +660,7 @@ func Apply(ctx context.Context, r Runner, steps []Step) (int, error) {
 		return arg
 	}
 	for i, st := range steps {
-		if st.Guard != "" && !present(ctx, r, resolve(st.Guard)) {
+		if st.Guard != "" && strings.HasPrefix(resolve(st.Guard), "{") {
 			continue
 		}
 		if st.Do != nil {
@@ -681,6 +675,9 @@ func Apply(ctx context.Context, r Runner, steps []Step) (int, error) {
 		}
 		out, err := r.Run(ctx, args...)
 		if err != nil {
+			if st.Guard != "" && targetGone(err) {
+				continue
+			}
 			return i, fmt.Errorf("%s: %w", st.Say, err)
 		}
 		if len(st.Bind) > 0 {

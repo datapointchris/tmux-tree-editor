@@ -1,6 +1,9 @@
 package plan
 
 import (
+	"context"
+	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -129,5 +132,31 @@ func TestAPaneOpenedElsewhereIsNeverKilled(t *testing.T) {
 	}
 	if got := commands(steps); len(got) != 1 || got[0] != "kill-pane -t %3" {
 		t.Fatalf("want only the loaded pane killed, got %v", got)
+	}
+}
+
+// closedServer answers like tmux for a server where %2 is already gone.
+type closedServer struct{ calls []string }
+
+func (s *closedServer) Run(_ context.Context, args ...string) (string, error) {
+	call := strings.Join(args, " ")
+	s.calls = append(s.calls, call)
+	if call == "kill-pane -t %2" {
+		return "", errors.New("tmux kill-pane -t %2: can't find pane: %2 exit status 1")
+	}
+	return "", nil
+}
+
+func TestAKillWhoseTargetIsAlreadyGoneIsSkipped(t *testing.T) {
+	steps := []Step{
+		{Say: "kill pane %2", Args: []string{"kill-pane", "-t", "%2"}, Guard: "%2", Shown: true},
+		{Say: "kill pane %3", Args: []string{"kill-pane", "-t", "%3"}, Guard: "%3", Shown: true},
+	}
+	s := &closedServer{}
+	if ran, err := Apply(t.Context(), s, steps); err != nil || ran != len(steps) {
+		t.Fatalf("want both steps run, got %d and %v", ran, err)
+	}
+	if want := []string{"kill-pane -t %2", "kill-pane -t %3"}; !slices.Equal(s.calls, want) {
+		t.Fatalf("want one tmux call per kill, got %v", s.calls)
 	}
 }
