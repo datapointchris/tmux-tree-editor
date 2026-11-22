@@ -116,7 +116,9 @@ func (m *Model) load(t tree.Tree) {
 	m.clearMarks()
 	m.restage()
 	m.clamp()
-	m.refreshPreview()
+	// A fresh read may have changed what a pane shows, so the next refresh
+	// captures whichever pane is shown.
+	m.preview, m.shown = "", nil
 }
 
 func (m *Model) session() *tree.Session {
@@ -216,12 +218,16 @@ func (m *Model) newID() string {
 	return fmt.Sprintf("+%d", m.next)
 }
 
-func (m *Model) Init() tea.Cmd { return nil }
+func (m *Model) Init() tea.Cmd { return m.refreshPreview() }
 
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+	case previewMsg:
+		if m.shown != nil && m.shown.ID == msg.id {
+			m.preview = msg.text
+		}
 	case tea.KeyMsg:
 		return m.key(msg)
 	}
@@ -250,6 +256,8 @@ func (m *Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			if m.apply() && m.closing {
 				return m, tea.Quit
 			}
+			refresh := m.refreshPreview()
+			return m, refresh
 		case k == "D" && m.closing:
 			return m, tea.Quit
 		case k == "n" || k == "esc" || k == "q":
@@ -272,8 +280,8 @@ func (m *Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.mode == moving {
 		m.moveKey(k)
 		m.clamp()
-		m.refreshPreview()
-		return m, nil
+		refresh := m.refreshPreview()
+		return m, refresh
 	}
 	for _, a := range actions {
 		for _, key := range a.keys {
@@ -281,8 +289,7 @@ func (m *Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				m.status = ""
 				cmd := a.run(m)
 				m.clamp()
-				m.refreshPreview()
-				return m, cmd
+				return m, tea.Batch(cmd, m.refreshPreview())
 			}
 		}
 	}
@@ -959,7 +966,16 @@ func (m *Model) quit() tea.Cmd {
 	return nil
 }
 
-func (m *Model) refreshPreview() {
+// previewMsg carries the text captured from pane id for the preview column.
+type previewMsg struct {
+	id, text string
+}
+
+// refreshPreview points the preview at the pane that the cursor shows. It captures
+// only when that pane changes, and does it in a command so a slow capture
+// never holds up a key. A pane that stays shown keeps its text until R
+// reloads.
+func (m *Model) refreshPreview() tea.Cmd {
 	var p *tree.Pane
 	if m.col == panesCol {
 		p = m.cursorPane()
@@ -967,10 +983,18 @@ func (m *Model) refreshPreview() {
 		c := w.Panes[0]
 		p = &c
 	}
+	if p != nil && m.shown != nil && p.ID == m.shown.ID {
+		m.shown = p
+		return nil
+	}
 	m.preview, m.shown = "", p
-	if p != nil && !tree.IsNew(p.ID) {
+	if p == nil || tree.IsNew(p.ID) {
+		return nil
+	}
+	src, id := m.src, p.ID
+	return func() tea.Msg {
 		ctx, cancel := tmuxContext()
 		defer cancel()
-		m.preview = m.src.Capture(ctx, p.ID, 200)
+		return previewMsg{id: id, text: src.Capture(ctx, id, 200)}
 	}
 }

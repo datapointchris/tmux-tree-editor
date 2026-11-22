@@ -49,6 +49,48 @@ func TestSelectedWindowsPasteIntoANewSessionInPlaceOfItsDefaultWindow(t *testing
 	}
 }
 
+// capturingServer counts captures and answers each with a text naming its pane.
+type capturingServer struct {
+	fixedServer
+	captures *int
+}
+
+func (s capturingServer) Capture(_ context.Context, id string, _ int) string {
+	*s.captures++
+	return "screen of " + id
+}
+
+func TestThePreviewCapturesOnlyWhenTheShownPaneChanges(t *testing.T) {
+	captures := 0
+	server := capturingServer{fixedServer{tree.Tree{Sessions: []tree.Session{
+		{ID: "$1", Name: "data", Windows: []tree.Window{{ID: "@1", Name: "pipeline", Panes: []tree.Pane{{ID: "%1"}}}}},
+		{ID: "$2", Name: "infra", Windows: []tree.Window{{ID: "@2", Name: "cluster upgrade", Panes: []tree.Pane{{ID: "%2"}}}}},
+	}}}, &captures}
+	m, err := New(server, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := func(k string) tea.Cmd {
+		_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)})
+		return cmd
+	}
+
+	m.Update(m.Init()())
+	if m.preview != "screen of %1" {
+		t.Fatalf("want the first pane previewed on start, got %q", m.preview)
+	}
+	m.Update(key("j")())
+	if m.preview != "screen of %2" {
+		t.Fatalf("want the next session's pane previewed, got %q", m.preview)
+	}
+	if cmd := key("l"); cmd != nil {
+		t.Fatal("moving to a column that shows the same pane captured it again")
+	}
+	if captures != 2 {
+		t.Fatalf("want one capture per pane shown, got %d", captures)
+	}
+}
+
 func paneIDs(w tree.Window) []string {
 	var ids []string
 	for _, p := range w.Panes {
