@@ -19,6 +19,7 @@ package plan
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/datapointchris/tmux-tree-editor/tree"
@@ -331,24 +332,40 @@ func (d *differ) windowOfLivePane(id string) string {
 	return d.live.Sessions[loc[0]].Windows[loc[1]].ID
 }
 
+// order adds a reorder step for each session and window whose wanted ids
+// differ from its live ones. Where they match, nothing moved into, out of or
+// within it, so the step would list it and swap nothing.
 func (d *differ) order() {
 	for _, s := range d.want.Sessions {
 		ids := make([]string, len(s.Windows))
 		for i, w := range s.Windows {
 			ids[i] = ref(w.ID)
 		}
-		say := ""
-		if !tree.IsNew(s.ID) && d.reordered(ids, windowIDs(d.live.Sessions[d.ll.Session[s.ID]].Windows)) {
-			say = fmt.Sprintf("reorder the windows of session %q", s.Name)
+		var live []string
+		if !tree.IsNew(s.ID) {
+			live = windowIDs(d.live.Sessions[d.ll.Session[s.ID]].Windows)
 		}
-		d.add(Step{Say: say, Shown: say != "", Do: reorder("list-windows", "#{window_id}", "swap-window", ref(s.ID), ids)})
+		if !slices.Equal(ids, live) {
+			say := ""
+			if !tree.IsNew(s.ID) && d.reordered(ids, live) {
+				say = fmt.Sprintf("reorder the windows of session %q", s.Name)
+			}
+			d.add(Step{Say: say, Shown: say != "", Do: reorder("list-windows", "#{window_id}", "swap-window", ref(s.ID), ids)})
+		}
 		for _, w := range s.Windows {
 			pids := make([]string, len(w.Panes))
 			for i, p := range w.Panes {
 				pids[i] = ref(p.ID)
 			}
+			var live []string
+			if !tree.IsNew(w.ID) {
+				live = paneIDs(d.liveWindow(d.ll.Window[w.ID]).Panes)
+			}
+			if slices.Equal(pids, live) {
+				continue
+			}
 			say := ""
-			if !tree.IsNew(w.ID) && d.reordered(pids, paneIDs(d.liveWindow(d.ll.Window[w.ID]).Panes)) {
+			if !tree.IsNew(w.ID) && d.reordered(pids, live) {
 				say = fmt.Sprintf("reorder the panes of window %q", w.Name)
 			}
 			d.add(Step{Say: say, Shown: say != "", Do: reorder("list-panes", "#{pane_id}", "swap-pane", ref(w.ID), pids)})

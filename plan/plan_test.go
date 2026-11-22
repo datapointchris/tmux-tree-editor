@@ -37,8 +37,8 @@ func TestAnEditPutBackStagesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := Shown(steps); n != 0 {
-		t.Fatalf("staged %d steps for an unchanged tree: %v", n, commands(steps))
+	if len(steps) != 0 {
+		t.Fatalf("planned %d steps for an unchanged tree, so applying it would still reach tmux: %v", len(steps), commands(steps))
 	}
 }
 
