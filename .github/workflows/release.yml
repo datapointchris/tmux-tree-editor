@@ -21,6 +21,9 @@ permissions:
 jobs:
   validate:
     uses: ./.github/workflows/validate.yml
+    permissions:
+      actions: write
+      contents: read
 
   release:
     needs: validate
