@@ -485,9 +485,9 @@ func (m *Model) markCut() tea.Cmd {
 		what = kinds[kind]
 	}
 	if kind == windowsCol {
-		m.status = fmt.Sprintf("cut %s; p in a windows column moves them there, p in a panes column moves their panes into that window", what)
+		m.status = fmt.Sprintf("cut %s; P in a windows column moves them there, P in a panes column moves their panes into that window", what)
 	} else {
-		m.status = fmt.Sprintf("cut %s; p in a panes column moves them there, p in a windows column makes each a window", what)
+		m.status = fmt.Sprintf("cut %s; P in a panes column moves them there, P in a windows column makes each a window", what)
 	}
 	return nil
 }
