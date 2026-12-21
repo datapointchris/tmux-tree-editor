@@ -32,6 +32,10 @@ examples:
 		flag.PrintDefaults()
 	}
 	flag.Parse()
+	if flag.NArg() > 0 {
+		fmt.Fprintf(os.Stderr, "tmux-tree-editor: takes no arguments, got %q; usage: tmux-tree-editor [-L name | -S path] [-version]\n", flag.Arg(0))
+		os.Exit(2)
+	}
 	if *showVersion {
 		fmt.Println(currentVersion())
 		return
