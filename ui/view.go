@@ -260,10 +260,19 @@ func (m *Model) header() string {
 	return fit(title.Render("tmux-tree-editor")+"  "+staged, m.width)
 }
 
-// keyHint colors the key of a footer hint such as "x cut".
+// keyHint colors the key of a hint such as "x cut".
 func keyHint(hint string) string {
 	key, rest, _ := strings.Cut(hint, " ")
 	return keySt.Render(key) + " " + faint.Render(rest)
+}
+
+// keyHints renders the hints of table, each key colored, joined by sep.
+func keyHints(table []action, sep string) string {
+	shown := hints(table)
+	for i, h := range shown {
+		shown[i] = keyHint(h)
+	}
+	return strings.Join(shown, sep)
 }
 
 func (m *Model) footer() string {
@@ -272,22 +281,16 @@ func (m *Model) footer() string {
 	case renaming, creating:
 		top = m.input.View()
 	case quitting:
-		top = fmt.Sprintf("discard %d staged changes and quit? y/n", m.staged)
+		top = fmt.Sprintf("discard %d staged changes and quit?  ", m.staged) + keyHints(quitKeys, "  ")
 		if m.status != "" {
 			top = m.status + "; " + top
 		}
 	case moving:
-		top = "moving: j/k walk it, enter drops it, esc puts it back"
+		top = "moving: " + strings.Join(hints(moveKeys), ", ")
 	default:
 		top = m.status
 	}
-	var keys []string
-	for _, a := range actions {
-		if a.footer != "" {
-			keys = append(keys, keyHint(a.footer))
-		}
-	}
-	return fit(top, m.width) + "\n" + fit(strings.Join(keys, "  "), m.width)
+	return fit(top, m.width) + "\n" + fit(keyHints(actions, "  "), m.width)
 }
 
 func (m *Model) View() string {
@@ -355,11 +358,7 @@ func (m *Model) reviewView() string {
 	case mechanics > 1:
 		lines = append(lines, "", faint.Render(fmt.Sprintf("  plus %d placeholder, title and layout commands around them", mechanics)))
 	}
-	choices := keyHint("y apply") + "   " + keyHint("esc back to editing")
-	if m.closing {
-		choices = keyHint("y apply and close") + "   " + keyHint("D close without applying") + "   " + keyHint("esc back to editing")
-	}
-	lines = append(lines, "", choices)
+	lines = append(lines, "", keyHints(m.reviewTable(), "   "))
 	return block(lines, m.width, m.height)
 }
 
