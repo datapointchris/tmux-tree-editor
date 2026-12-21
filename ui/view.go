@@ -65,13 +65,13 @@ func (m *Model) widths() []int {
 	return []int{s, w, usable - s - w}
 }
 
-var columnNames = []string{"sessions", "windows", "panes", "preview"}
-
+// columnHeader names a column by the plural of the kind it lists.
 func (m *Model) columnHeader(col int) string {
+	name := kinds[col] + "s"
 	if col == m.col {
-		return headerOn.Render(columnNames[col])
+		return headerOn.Render(name)
 	}
-	return header.Render(columnNames[col])
+	return header.Render(name)
 }
 
 type mark struct {

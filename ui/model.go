@@ -43,6 +43,10 @@ const (
 	panesCol
 )
 
+// kinds names what each column lists, indexed by its column. Column headers,
+// status lines and counts all spell a kind from here.
+var kinds = [3]string{"session", "window", "pane"}
+
 type mode int
 
 const (
@@ -357,8 +361,6 @@ func (m *Model) jump(delta int) {
 }
 
 func (m *Model) halfScreen() int { return max(1, (m.height-3)/2) }
-
-var kinds = [3]string{"session", "window", "pane"}
 
 // toggleSelect selects or unselects the window or pane under the cursor and
 // moves down, as space does in yazi. A selection holds one kind, so selecting
@@ -713,7 +715,7 @@ func (m *Model) commitInput() {
 		return
 	}
 	m.checkpoint()
-	kind := [3]string{"session", "window", "pane"}[m.col]
+	kind := kinds[m.col]
 	switch {
 	case creating:
 		m.create(value)
