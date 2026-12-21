@@ -10,6 +10,7 @@ package tmux
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -19,6 +20,9 @@ import (
 
 	"github.com/datapointchris/tmux-tree-editor/tree"
 )
+
+// ErrNoTmux is the error Run returns when no tmux binary is on PATH.
+var ErrNoTmux = errors.New("no tmux binary on PATH")
 
 type Client struct {
 	// Socket is the flag pair naming the server: {"-L", name}, {"-S", path},
@@ -35,7 +39,16 @@ func (c Client) Run(ctx context.Context, args ...string) (string, error) {
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if err != nil {
-		return "", fmt.Errorf("tmux %s: %s", strings.Join(args, " "), strings.TrimSpace(stderr.String()+" "+err.Error()))
+		if errors.Is(err, exec.ErrNotFound) {
+			return "", ErrNoTmux
+		}
+		// tmux's stderr says what went wrong. The arguments, a list-panes
+		// format among them, and the exit status add nothing a reader can act on.
+		reason := strings.TrimSpace(stderr.String())
+		if reason == "" {
+			reason = err.Error()
+		}
+		return "", fmt.Errorf("tmux %s: %s", args[0], reason)
 	}
 	return strings.TrimRight(string(out), "\n"), nil
 }

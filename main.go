@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -43,19 +44,31 @@ examples:
 
 	client := tmux.Client{}
 	self := os.Getenv("TMUX_PANE")
+	// tmux finds the server through $TMUX when no socket is given, and falls
+	// back to its default socket outside a session.
+	server := "the default tmux server"
+	if os.Getenv("TMUX") != "" {
+		server = "the tmux server this pane runs in"
+	}
 	switch {
 	case *name != "" && *path != "":
 		fmt.Fprintln(os.Stderr, "tmux-tree-editor: -L and -S name two servers; give one")
 		os.Exit(2)
 	case *name != "":
 		client.Socket, self = []string{"-L", *name}, ""
+		server = "the tmux server on socket name " + *name
 	case *path != "":
 		client.Socket, self = []string{"-S", *path}, ""
+		server = "the tmux server on socket " + *path
 	}
 
 	model, err := ui.New(client, self)
+	if errors.Is(err, tmux.ErrNoTmux) {
+		fmt.Fprintln(os.Stderr, "tmux-tree-editor: no tmux binary on PATH; install tmux, then run tmux-tree-editor inside it")
+		os.Exit(1)
+	}
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "tmux-tree-editor: cannot read the tmux server: %v\n", err)
+		fmt.Fprintf(os.Stderr, "tmux-tree-editor: cannot read %s: %v\nRun tmux-tree-editor inside tmux, or pass -L or -S naming a running server.\n", server, err)
 		os.Exit(1)
 	}
 	if _, err := tea.NewProgram(model, tea.WithAltScreen()).Run(); err != nil {
