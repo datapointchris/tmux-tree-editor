@@ -1,20 +1,20 @@
 # session	window key	window	window layout	title	command	directory	screen
-infra	w1	cluster upgrade		agent: drain the old nodes	claude	/root/src/infra	agent-drain.txt
-infra	w1	cluster upgrade			zsh	/root/src/infra	shell-git.txt
-infra	w2	review bots		agent: review brief	claude	/root/src/site	agent-review.txt
-infra	w2	review bots		agent: test brief	claude	/root/src/site	agent-review.txt
-infra	w2	review bots		agent: docs brief	claude	/root/src/site	agent-review.txt
-infra	w3	pr 100 review		agent: review lead	claude	/root/src/difftool	agent-review.txt
-infra	w4	diff tool			nvim	/root/src/difftool	editor.txt
-infra	w4	diff tool			zsh	/root/src/difftool	shell-git.txt
-infra	w5	web patch			zsh	/root/src/site	shell-git.txt
-infra	w5	web patch			nvim	/root/src/site	editor.txt
-data	w6	pipeline coordinator		agent: pipeline	claude	/root/src/pipeline	agent-pipeline.txt
-data	w6	pipeline coordinator			zsh	/root/src/pipeline	shell-git.txt
-data	w7	backfill		agent: backfill march	claude	/root/src/pipeline	agent-pipeline.txt
-data	w7	backfill		agent: backfill april	claude	/root/src/pipeline	agent-pipeline.txt
-monitor	w8	monitor			btop	/root	top.txt
+infra	w1	cluster upgrade		agent: drain the old nodes	claude	/home/sandbox/src/infra	agent-drain.txt
+infra	w1	cluster upgrade			zsh	/home/sandbox/src/infra	shell-git.txt
+infra	w2	review bots		agent: review brief	claude	/home/sandbox/src/site	agent-review.txt
+infra	w2	review bots		agent: test brief	claude	/home/sandbox/src/site	agent-review.txt
+infra	w2	review bots		agent: docs brief	claude	/home/sandbox/src/site	agent-review.txt
+infra	w3	pr 100 review		agent: review lead	claude	/home/sandbox/src/difftool	agent-review.txt
+infra	w4	diff tool			nvim	/home/sandbox/src/difftool	editor.txt
+infra	w4	diff tool			zsh	/home/sandbox/src/difftool	shell-git.txt
+infra	w5	web patch			zsh	/home/sandbox/src/site	shell-git.txt
+infra	w5	web patch			nvim	/home/sandbox/src/site	editor.txt
+data	w6	pipeline coordinator		agent: pipeline	claude	/home/sandbox/src/pipeline	agent-pipeline.txt
+data	w6	pipeline coordinator			zsh	/home/sandbox/src/pipeline	shell-git.txt
+data	w7	backfill		agent: backfill march	claude	/home/sandbox/src/pipeline	agent-pipeline.txt
+data	w7	backfill		agent: backfill april	claude	/home/sandbox/src/pipeline	agent-pipeline.txt
+monitor	w8	monitor			btop	/home/sandbox	top.txt
 monitor	w8	monitor			tail	/var/log	logs.txt
-monitor	w8	monitor			zsh	/root/src/infra	shell-git.txt
-sites	w9	blog			zsh	/root/src/blog	shell-git.txt
-sites	w10	todo app			nvim	/root/src/todo	editor.txt
+monitor	w8	monitor			zsh	/home/sandbox/src/infra	shell-git.txt
+sites	w9	blog			zsh	/home/sandbox/src/blog	shell-git.txt
+sites	w10	todo app			nvim	/home/sandbox/src/todo	editor.txt

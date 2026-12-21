@@ -6,7 +6,7 @@ Every test or manual run that starts a tmux server does it inside the sandbox
 container. A test server on the host can land a session in the user's live
 server, be snapshotted by tmux-resurrect, or survive the run and stop
 tmux-continuum saving the user's sessions, since continuum counts the user's
-tmux processes. The container runs as root and ends every process in it when
+tmux processes. The container ends every process in it when
 its first process exits, so none of that can happen there.
 
 - `task test` never starts tmux. Keep it that way: a test that needs a server
