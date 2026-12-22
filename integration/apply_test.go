@@ -104,7 +104,7 @@ func TestAnEditAppliedToARealServerLeavesTheTreeItDescribes(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, s := range steps {
-		if s.Shown && strings.HasPrefix(s.Say, "kill window") {
+		if s.Kind == plan.Kill && s.Args[0] == "kill-window" {
 			t.Fatalf("a window emptied by moves closes on its own, but the plan says %q", s.Say)
 		}
 	}

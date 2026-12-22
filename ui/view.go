@@ -320,20 +320,24 @@ func (m *Model) View() string {
 	return m.header() + "\n" + lipgloss.JoinHorizontal(lipgloss.Top, parts...) + "\n" + m.footer()
 }
 
-// verbStyle colors a plan step by its first word.
-func verbStyle(say string) lipgloss.Style {
-	verb, _, _ := strings.Cut(say, " ")
-	switch verb {
-	case "kill":
+// kindStyle colors a plan step by its kind. A kind with no case here is drawn
+// uncolored.
+func kindStyle(kind plan.Kind) lipgloss.Style {
+	switch kind {
+	case plan.Kill:
 		return killedSt.Strikethrough(false)
-	case "create":
+	case plan.Create:
 		return newSt
-	case "move":
+	case plan.Move:
 		return lipgloss.NewStyle().Foreground(accent)
-	case "rename", "retitle", "let":
+	case plan.Rename:
 		return changeSt
+	case plan.Reorder:
+		return lipgloss.NewStyle().Foreground(lipgloss.Color("5"))
+	case plan.Mechanic:
+		return faint
 	}
-	return lipgloss.NewStyle().Foreground(lipgloss.Color("5"))
+	return lipgloss.NewStyle()
 }
 
 func (m *Model) reviewView() string {
@@ -347,8 +351,8 @@ func (m *Model) reviewView() string {
 		switch {
 		case s.Shown:
 			n++
-			lines = append(lines, faint.Render(fmt.Sprintf("  %2d  ", n))+verbStyle(s.Say).Render(s.Say))
-		case s.Do == nil:
+			lines = append(lines, faint.Render(fmt.Sprintf("  %2d  ", n))+kindStyle(s.Kind).Render(s.Say))
+		case s.Kind == plan.Mechanic:
 			mechanics++
 		}
 	}

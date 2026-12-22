@@ -29,8 +29,24 @@ type Runner interface {
 	Run(ctx context.Context, args ...string) (string, error)
 }
 
+// Kind is what a step does to the tree. It starts at 1, so a step built
+// without a kind matches none of them.
+type Kind int
+
+const (
+	Rename Kind = iota + 1
+	Create
+	Move
+	Reorder
+	Kill
+	// Mechanic is a placeholder, title or layout command that another step needs.
+	Mechanic
+)
+
 type Step struct {
-	// Say is what the plan screen shows, and what an error names.
+	Kind Kind
+	// Say is what the plan screen shows, and what an error names. It is text
+	// for a person; code that sorts steps reads Kind.
 	Say string
 	// Args are tmux arguments. A "{+N}" or "{~N}" token, optionally followed by
 	// ":" or ".", is a reference resolved before the step runs.
@@ -42,7 +58,8 @@ type Step struct {
 	// target, something already closed it, and the step is skipped rather than
 	// failing. A guard still holding an unbound reference is skipped unrun.
 	Guard string
-	// Shown is false for mechanics nobody asked for, such as placeholders.
+	// Shown is false for steps nobody asked for: every mechanic, and a reorder
+	// where the items that were already there keep their order.
 	Shown bool
 	// Do is a step that reads tmux while it runs, such as a reorder.
 	Do func(ctx context.Context, r Runner, resolve func(string) string) error
@@ -143,7 +160,7 @@ func (d *differ) renames() {
 		}
 		loaded := d.base.Sessions[d.lb.Session[s.ID]].Name
 		if was := d.live.Sessions[d.ll.Session[s.ID]].Name; s.Name != loaded && s.Name != was {
-			d.add(Step{Say: fmt.Sprintf("rename session %q to %q", was, s.Name), Args: []string{"rename-session", "-t", s.ID, s.Name}, Shown: true})
+			d.add(Step{Kind: Rename, Say: fmt.Sprintf("rename session %q to %q", was, s.Name), Args: []string{"rename-session", "-t", s.ID, s.Name}, Shown: true})
 		}
 		for _, w := range s.Windows {
 			if tree.IsNew(w.ID) {
@@ -153,16 +170,16 @@ func (d *differ) renames() {
 			switch w.Name {
 			case was, d.baseWindow(d.lb.Window[w.ID]).Name:
 			case "":
-				d.add(Step{Say: fmt.Sprintf("let window %q name itself", was), Args: []string{"set-window-option", "-t", w.ID, "automatic-rename", "on"}, Shown: true})
+				d.add(Step{Kind: Rename, Say: fmt.Sprintf("let window %q name itself", was), Args: []string{"set-window-option", "-t", w.ID, "automatic-rename", "on"}, Shown: true})
 			default:
-				d.add(Step{Say: fmt.Sprintf("rename window %q to %q", was, w.Name), Args: []string{"rename-window", "-t", w.ID, w.Name}, Shown: true})
+				d.add(Step{Kind: Rename, Say: fmt.Sprintf("rename window %q to %q", was, w.Name), Args: []string{"rename-window", "-t", w.ID, w.Name}, Shown: true})
 			}
 			for _, p := range w.Panes {
 				if tree.IsNew(p.ID) {
 					continue
 				}
 				if was := d.livePane(d.ll.Pane[p.ID]); p.Title != d.basePane(d.lb.Pane[p.ID]).Title && p.Title != was.Title {
-					d.add(Step{Say: fmt.Sprintf("retitle pane %q to %q", d.live.Label(was), p.Title), Args: []string{"select-pane", "-t", p.ID, "-T", p.Title}, Shown: true})
+					d.add(Step{Kind: Rename, Say: fmt.Sprintf("retitle pane %q to %q", d.live.Label(was), p.Title), Args: []string{"select-pane", "-t", p.ID, "-T", p.Title}, Shown: true})
 					d.keepTitle(p.ID)
 				}
 			}
@@ -174,7 +191,7 @@ func (d *differ) renames() {
 // gave it, as shells and agents that set their own titles otherwise do at the
 // next prompt.
 func (d *differ) keepTitle(id string) {
-	d.add(Step{Say: "keep the pane's title", Args: []string{"set-option", "-p", "-t", ref(id), "allow-set-title", "off"}})
+	d.add(Step{Kind: Mechanic, Say: "keep the pane's title", Args: []string{"set-option", "-p", "-t", ref(id), "allow-set-title", "off"}})
 }
 
 // paneName is how a step names a pane: its label, then what it runs.
@@ -211,8 +228,8 @@ func (d *differ) newSessions() {
 		}
 		h := d.holder()
 		args := withPath([]string{"new-session", "-d", "-s", s.Name, "-n", placeholderName}, firstPath(s))
-		d.add(Step{Say: fmt.Sprintf("create session %q", s.Name), Args: append(args, "-P", "-F", "#{session_id} #{window_id}"), Bind: []string{ref(s.ID), h}, Shown: true})
-		d.cleanup = append(d.cleanup, Step{Say: "remove a placeholder window", Args: []string{"kill-window", "-t", h}, Guard: h})
+		d.add(Step{Kind: Create, Say: fmt.Sprintf("create session %q", s.Name), Args: append(args, "-P", "-F", "#{session_id} #{window_id}"), Bind: []string{ref(s.ID), h}, Shown: true})
+		d.cleanup = append(d.cleanup, Step{Kind: Mechanic, Say: "remove a placeholder window", Args: []string{"kill-window", "-t", h}, Guard: h})
 	}
 }
 
@@ -233,8 +250,8 @@ func (d *differ) holdSessions() {
 		}
 		if leaving > 0 && staying == 0 {
 			h := d.holder()
-			d.add(Step{Say: fmt.Sprintf("hold session %q open", s.Name), Args: []string{"new-window", "-d", "-t", s.ID + ":", "-n", placeholderName, "-P", "-F", "#{window_id}"}, Bind: []string{h}})
-			d.cleanup = append(d.cleanup, Step{Say: "remove a placeholder window", Args: []string{"kill-window", "-t", h}, Guard: h})
+			d.add(Step{Kind: Mechanic, Say: fmt.Sprintf("hold session %q open", s.Name), Args: []string{"new-window", "-d", "-t", s.ID + ":", "-n", placeholderName, "-P", "-F", "#{window_id}"}, Bind: []string{h}})
+			d.cleanup = append(d.cleanup, Step{Kind: Mechanic, Say: "remove a placeholder window", Args: []string{"kill-window", "-t", h}, Guard: h})
 		}
 	}
 }
@@ -255,8 +272,8 @@ func (d *differ) holdWindows() {
 			}
 			if leaving > 0 && staying == 0 {
 				h := d.holder()
-				d.add(Step{Say: fmt.Sprintf("hold window %q open", w.Name), Args: []string{"split-window", "-d", "-t", w.ID, "-P", "-F", "#{pane_id}"}, Bind: []string{h}})
-				d.cleanup = append(d.cleanup, Step{Say: "remove a placeholder pane", Args: []string{"kill-pane", "-t", h}, Guard: h})
+				d.add(Step{Kind: Mechanic, Say: fmt.Sprintf("hold window %q open", w.Name), Args: []string{"split-window", "-d", "-t", w.ID, "-P", "-F", "#{pane_id}"}, Bind: []string{h}})
+				d.cleanup = append(d.cleanup, Step{Kind: Mechanic, Say: "remove a placeholder pane", Args: []string{"kill-pane", "-t", h}, Guard: h})
 			}
 		}
 	}
@@ -280,12 +297,12 @@ func (d *differ) windows() {
 				}
 				if tree.IsNew(first.ID) {
 					args = withPath(args, first.Path)
-					d.add(Step{Say: fmt.Sprintf("create window %q in session %q", w.Name, s.Name), Args: append(args, "-P", "-F", "#{window_id} #{pane_id}"), Bind: []string{ref(w.ID), ref(first.ID)}, Shown: true})
+					d.add(Step{Kind: Create, Say: fmt.Sprintf("create window %q in session %q", w.Name, s.Name), Args: append(args, "-P", "-F", "#{window_id} #{pane_id}"), Bind: []string{ref(w.ID), ref(first.ID)}, Shown: true})
 				} else {
-					d.add(Step{Say: fmt.Sprintf("move pane %s into a new window in session %q", d.paneName(first), s.Name), Args: append(args, "-P", "-F", "#{window_id}"), Bind: []string{ref(w.ID)}, Shown: true})
+					d.add(Step{Kind: Move, Say: fmt.Sprintf("move pane %s into a new window in session %q", d.paneName(first), s.Name), Args: append(args, "-P", "-F", "#{window_id}"), Bind: []string{ref(w.ID)}, Shown: true})
 				}
 			case d.live.Sessions[d.ll.Window[w.ID][0]].ID != s.ID:
-				d.add(Step{Say: fmt.Sprintf("move window %q to session %q", w.Name, s.Name), Args: []string{"move-window", "-d", "-s", w.ID, "-t", target}, Shown: true})
+				d.add(Step{Kind: Move, Say: fmt.Sprintf("move window %q to session %q", w.Name, s.Name), Args: []string{"move-window", "-d", "-s", w.ID, "-t", target}, Shown: true})
 			}
 		}
 	}
@@ -297,7 +314,7 @@ func (d *differ) panes() {
 			for i, p := range w.Panes {
 				if tree.IsNew(w.ID) && i == 0 {
 					if tree.IsNew(p.ID) && p.Title != "" {
-						d.add(Step{Say: "title the new pane", Args: []string{"select-pane", "-t", ref(p.ID), "-T", p.Title}})
+						d.add(Step{Kind: Mechanic, Say: "title the new pane", Args: []string{"select-pane", "-t", ref(p.ID), "-T", p.Title}})
 						d.keepTitle(p.ID)
 					}
 					continue
@@ -313,17 +330,17 @@ func (d *differ) panes() {
 				switch {
 				case tree.IsNew(p.ID):
 					args := withPath([]string{"split-window", "-d", split, "-t", anchor}, p.Path)
-					d.add(Step{Say: fmt.Sprintf("create a pane in window %q", w.Name), Args: append(args, "-P", "-F", "#{pane_id}"), Bind: []string{ref(p.ID)}, Shown: true})
+					d.add(Step{Kind: Create, Say: fmt.Sprintf("create a pane in window %q", w.Name), Args: append(args, "-P", "-F", "#{pane_id}"), Bind: []string{ref(p.ID)}, Shown: true})
 					if p.Title != "" {
-						d.add(Step{Say: "title the new pane", Args: []string{"select-pane", "-t", ref(p.ID), "-T", p.Title}})
+						d.add(Step{Kind: Mechanic, Say: "title the new pane", Args: []string{"select-pane", "-t", ref(p.ID), "-T", p.Title}})
 						d.keepTitle(p.ID)
 					}
 				case d.windowOfLivePane(p.ID) != w.ID:
-					d.add(Step{Say: fmt.Sprintf("move pane %s into window %q", d.paneName(p), w.Name), Args: []string{"join-pane", "-d", split, "-s", p.ID, "-t", anchor}, Shown: true})
+					d.add(Step{Kind: Move, Say: fmt.Sprintf("move pane %s into window %q", d.paneName(p), w.Name), Args: []string{"join-pane", "-d", split, "-s", p.ID, "-t", anchor}, Shown: true})
 				default:
 					continue
 				}
-				d.add(Step{Say: "even the panes around it", Args: []string{"select-layout", "-E", "-t", ref(p.ID)}})
+				d.add(Step{Kind: Mechanic, Say: "even the panes around it", Args: []string{"select-layout", "-E", "-t", ref(p.ID)}})
 			}
 		}
 	}
@@ -352,7 +369,7 @@ func (d *differ) order() {
 			if !tree.IsNew(s.ID) && d.reordered(ids, live) {
 				say = fmt.Sprintf("reorder the windows of session %q", s.Name)
 			}
-			d.add(Step{Say: say, Shown: say != "", Do: reorder("list-windows", "#{window_id}", "swap-window", ref(s.ID), ids)})
+			d.add(Step{Kind: Reorder, Say: say, Shown: say != "", Do: reorder("list-windows", "#{window_id}", "swap-window", ref(s.ID), ids)})
 		}
 		for _, w := range s.Windows {
 			pids := make([]string, len(w.Panes))
@@ -370,7 +387,7 @@ func (d *differ) order() {
 			if !tree.IsNew(w.ID) && d.reordered(pids, live) {
 				say = fmt.Sprintf("reorder the panes of window %q", w.Name)
 			}
-			d.add(Step{Say: say, Shown: say != "", Do: reorder("list-panes", "#{pane_id}", "swap-pane", ref(w.ID), pids)})
+			d.add(Step{Kind: Reorder, Say: say, Shown: say != "", Do: reorder("list-panes", "#{pane_id}", "swap-pane", ref(w.ID), pids)})
 		}
 	}
 }
@@ -401,7 +418,7 @@ func (d *differ) sessionOrder() {
 			if prev != "" {
 				say = fmt.Sprintf("move session %q after %q", s.Name, prev)
 			}
-			d.final = append(d.final, Step{Say: say, Shown: true, Do: rebuild(ref(s.ID), s.Name)})
+			d.final = append(d.final, Step{Kind: Move, Say: say, Shown: true, Do: rebuild(ref(s.ID), s.Name)})
 		}
 		prev = s.Name
 	}
@@ -580,7 +597,7 @@ func (d *differ) kills() {
 		}
 		if whole {
 			killedSession[s.ID] = true
-			d.add(Step{Say: fmt.Sprintf("kill session %q", s.Name), Args: []string{"kill-session", "-t", s.ID}, Guard: s.ID, Shown: true})
+			d.add(Step{Kind: Kill, Say: fmt.Sprintf("kill session %q", s.Name), Args: []string{"kill-session", "-t", s.ID}, Guard: s.ID, Shown: true})
 		}
 	}
 	for _, s := range d.base.Sessions {
@@ -593,7 +610,7 @@ func (d *differ) kills() {
 			// leaves; the panes it still holds, if any, are killed one by one.
 			if lw := d.liveWindow(loc); d.allPanesFromBase(lw) && !d.anyPaneKept(lw) {
 				killedWindow[w.ID] = true
-				d.add(Step{Say: fmt.Sprintf("kill window %q", w.Name), Args: []string{"kill-window", "-t", w.ID}, Guard: w.ID, Shown: true})
+				d.add(Step{Kind: Kill, Say: fmt.Sprintf("kill window %q", w.Name), Args: []string{"kill-window", "-t", w.ID}, Guard: w.ID, Shown: true})
 			}
 		}
 	}
@@ -608,7 +625,7 @@ func (d *differ) kills() {
 				if killedSession[owner.ID] || killedWindow[owner.Windows[loc[1]].ID] {
 					continue
 				}
-				d.add(Step{Say: fmt.Sprintf("kill pane %s", d.paneName(d.livePane(loc))), Args: []string{"kill-pane", "-t", p.ID}, Guard: p.ID, Shown: true})
+				d.add(Step{Kind: Kill, Say: fmt.Sprintf("kill pane %s", d.paneName(d.livePane(loc))), Args: []string{"kill-pane", "-t", p.ID}, Guard: p.ID, Shown: true})
 			}
 		}
 	}
