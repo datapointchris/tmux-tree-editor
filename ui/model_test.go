@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"maps"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -165,5 +166,27 @@ func TestMWalksARowThatEnterDropsAndEscPutsBack(t *testing.T) {
 	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	if m.want.Sessions[1].ID != "$1" || m.cur[0] != 1 || m.mode != browsing {
 		t.Fatalf("enter should drop the row a place down: second is %s, cursor on %d", m.want.Sessions[1].ID, m.cur[0])
+	}
+}
+
+func TestRowsAreMarkedWithWhatThePlanDoesToThem(t *testing.T) {
+	session := func(id string) tree.Session {
+		return tree.Session{ID: id, Name: id, Windows: []tree.Window{{ID: "@" + id, Name: id, Panes: []tree.Pane{{ID: "%" + id}}}}}
+	}
+	m, err := New(fixedServer{tree.Tree{Sessions: []tree.Session{session("$1"), session("$2"), session("$3")}}}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// tmux creates a session last, so the two below the new one are rebuilt.
+	press(m, "a", "scratch")
+	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if want := map[string]bool{"$2": true, "$3": true}; !maps.Equal(m.moved, want) {
+		t.Fatalf("want the sessions that the plan rebuilds marked as moved, got %v", m.moved)
+	}
+
+	press(m, "k", "l", "l", "D")
+	if !m.windowCloses("@$1") || !m.sessionCloses("$1") || m.sessionCloses("$2") {
+		t.Fatal("killing a session's only pane should close its window and that session, and no other")
 	}
 }

@@ -79,7 +79,7 @@ type mark struct {
 	style lipgloss.Style
 }
 
-func (m *Model) markFor(id string, renamed, moved bool) mark {
+func (m *Model) markFor(id string) mark {
 	switch {
 	case m.killed[id]:
 		return mark{"✗", killedSt}
@@ -89,9 +89,9 @@ func (m *Model) markFor(id string, renamed, moved bool) mark {
 		return mark{"●", selectedSt}
 	case tree.IsNew(id):
 		return mark{"+", newSt}
-	case moved:
+	case m.moved[id]:
 		return mark{"→", changeSt}
-	case renamed:
+	case m.renamed[id]:
 		return mark{"✎", changeSt}
 	}
 	return mark{" ", lipgloss.NewStyle()}
@@ -119,44 +119,14 @@ func (m *Model) row(mk mark, text, note string, col, index, w int) string {
 
 func (m *Model) sessionsView(w, h int) string {
 	lines := []string{m.columnHeader(sessionsCol)}
-	lb := m.base.Locate()
-	moved := m.movedSessions()
 	for i, s := range m.want.Sessions {
-		renamed := !tree.IsNew(s.ID) && s.Name != m.base.Sessions[lb.Session[s.ID]].Name
 		note := ""
-		if len(s.Windows) == 0 {
+		if m.sessionCloses(s.ID) {
 			note = "closes"
 		}
-		lines = append(lines, m.row(m.markFor(s.ID, renamed, moved[s.ID]), s.Name, note, sessionsCol, i, w))
+		lines = append(lines, m.row(m.markFor(s.ID), s.Name, note, sessionsCol, i, w))
 	}
 	return block(lines, w, h)
-}
-
-// movedSessions names the loaded sessions whose place among the other loaded
-// sessions differs from where they were.
-func (m *Model) movedSessions() map[string]bool {
-	inWant := map[string]bool{}
-	for _, s := range m.want.Sessions {
-		inWant[s.ID] = true
-	}
-	var was, now []string
-	for _, s := range m.base.Sessions {
-		if inWant[s.ID] {
-			was = append(was, s.ID)
-		}
-	}
-	for _, s := range m.want.Sessions {
-		if !tree.IsNew(s.ID) {
-			now = append(now, s.ID)
-		}
-	}
-	moved := map[string]bool{}
-	for i := range now {
-		if now[i] != was[i] {
-			moved[now[i]] = true
-		}
-	}
-	return moved
 }
 
 func (m *Model) windowsView(w, h int) string {
@@ -165,25 +135,19 @@ func (m *Model) windowsView(w, h int) string {
 	if s == nil {
 		return block(lines, w, h)
 	}
-	lb := m.base.Locate()
 	for i, win := range s.Windows {
-		renamed, moved := false, false
-		if at, ok := lb.Window[win.ID]; ok {
-			renamed = win.Name != m.base.Sessions[at[0]].Windows[at[1]].Name
-			moved = m.base.Sessions[at[0]].ID != s.ID
-		}
 		name := win.Name
 		if name == "" {
 			name = "(names itself)"
 		}
 		note := ""
 		switch n := len(win.Panes); {
-		case n == 0:
+		case m.windowCloses(win.ID):
 			note = "closes"
 		case n > 1:
 			note = fmt.Sprintf("%d panes", n)
 		}
-		lines = append(lines, m.row(m.markFor(win.ID, renamed, moved), name, note, windowsCol, i, w))
+		lines = append(lines, m.row(m.markFor(win.ID), name, note, windowsCol, i, w))
 	}
 	return block(lines, w, h)
 }
@@ -205,22 +169,15 @@ func (m *Model) panesView(w, h int) string {
 	if win == nil {
 		return block(lines, w, h)
 	}
-	lb := m.base.Locate()
 	for i, p := range win.Panes {
-		renamed, moved := false, false
-		if at, ok := lb.Pane[p.ID]; ok {
-			was := m.base.Sessions[at[0]].Windows[at[1]]
-			renamed = p.Title != was.Panes[at[2]].Title
-			moved = was.ID != win.ID
-		}
 		note := ""
-		if i > 0 && (moved || tree.IsNew(p.ID)) {
+		if i > 0 && (m.moved[p.ID] || tree.IsNew(p.ID)) {
 			note = "beside"
 			if p.Stacked {
 				note = "below"
 			}
 		}
-		lines = append(lines, m.row(m.markFor(p.ID, renamed, moved), m.paneText(p), note, panesCol, i, w))
+		lines = append(lines, m.row(m.markFor(p.ID), m.paneText(p), note, panesCol, i, w))
 	}
 	return block(lines, w, h)
 }

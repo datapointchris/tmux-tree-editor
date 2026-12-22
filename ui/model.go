@@ -88,6 +88,11 @@ type Model struct {
 	// closing is set when the plan on screen came from q, so y applies and quits.
 	closing bool
 	staged  int
+	// renamed and moved hold the ids that the staged plan renames and moves.
+	renamed, moved map[string]bool
+	// kept locates what the edit leaves on the server, without the killed items
+	// and the windows and sessions left empty.
+	kept    tree.Locations
 	status  string
 	width   int
 	height  int
@@ -201,12 +206,43 @@ func (m *Model) edited() tree.Tree {
 	return t
 }
 
+// restage plans the edit against the loaded tree, and keeps what the columns
+// show of that plan.
 func (m *Model) restage() {
-	steps, err := plan.Diff(m.base, m.base, m.edited())
+	edited := m.edited()
+	steps, err := plan.Diff(m.base, m.base, edited)
 	m.staged = 0
 	if err == nil {
 		m.staged = plan.Shown(steps)
 	}
+	m.renamed, m.moved = map[string]bool{}, map[string]bool{}
+	for _, s := range steps {
+		switch s.Kind {
+		case plan.Rename:
+			m.renamed[s.ID] = true
+		case plan.Move:
+			m.moved[s.ID] = true
+		case plan.Create, plan.Reorder, plan.Kill, plan.Mechanic:
+			// A new row and a killed one are marked from the edit itself, and a
+			// reorder marks none.
+		}
+	}
+	edited.Prune()
+	m.kept = edited.Locate()
+}
+
+// sessionCloses reports whether a session nobody marked for killing goes
+// anyway, because nothing is left in it.
+func (m *Model) sessionCloses(id string) bool {
+	_, kept := m.kept.Session[id]
+	return !kept && !m.killed[id]
+}
+
+// windowCloses is sessionCloses for a window, which also goes when the session
+// holding it is killed.
+func (m *Model) windowCloses(id string) bool {
+	_, kept := m.kept.Window[id]
+	return !kept && !m.killed[id]
 }
 
 func (m *Model) checkpoint() {
