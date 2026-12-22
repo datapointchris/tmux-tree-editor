@@ -15,4 +15,4 @@ WORKDIR /home/sandbox
 COPY tmux.conf /etc/tmux.conf
 COPY seed-workspace fake-pane /usr/local/bin/
 COPY workspace /usr/local/share/tmux-tree-editor/workspace
-USER sandbox
+USER 10001:10001
