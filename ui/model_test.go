@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"testing"
 
@@ -12,9 +13,9 @@ import (
 
 type fixedServer struct{ t tree.Tree }
 
-func (f fixedServer) Read(context.Context) (tree.Tree, error)        { return f.t.Clone(), nil }
-func (f fixedServer) Run(context.Context, ...string) (string, error) { return "", nil }
-func (f fixedServer) Capture(context.Context, string, int) string    { return "" }
+func (f fixedServer) Read(context.Context) (tree.Tree, error)              { return f.t.Clone(), nil }
+func (f fixedServer) Run(context.Context, ...string) (string, error)       { return "", nil }
+func (f fixedServer) Capture(context.Context, string, int) (string, error) { return "", nil }
 
 func press(m *Model, keys ...string) {
 	for _, k := range keys {
@@ -56,9 +57,30 @@ type capturingServer struct {
 	captures *int
 }
 
-func (s capturingServer) Capture(_ context.Context, id string, _ int) string {
+func (s capturingServer) Capture(_ context.Context, id string, _ int) (string, error) {
 	*s.captures++
-	return "screen of " + id
+	return "screen of " + id, nil
+}
+
+// unreadableServer answers every capture with tmux's refusal.
+type unreadableServer struct{ fixedServer }
+
+func (unreadableServer) Capture(context.Context, string, int) (string, error) {
+	return "", errors.New("tmux capture-pane: can't find pane: %1")
+}
+
+func TestAPaneTmuxCouldNotCaptureShowsWhyInsteadOfABlankScreen(t *testing.T) {
+	server := unreadableServer{fixedServer{tree.Tree{Sessions: []tree.Session{
+		{ID: "$1", Name: "data", Windows: []tree.Window{{ID: "@1", Name: "pipeline", Panes: []tree.Pane{{ID: "%1"}}}}},
+	}}}}
+	m, err := New(server, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Update(m.Init()())
+	if want := "could not capture this pane: tmux capture-pane: can't find pane: %1"; m.preview != want {
+		t.Fatalf("want the preview to say why, got %q", m.preview)
+	}
 }
 
 func TestThePreviewCapturesOnlyWhenTheShownPaneChanges(t *testing.T) {

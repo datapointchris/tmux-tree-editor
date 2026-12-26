@@ -24,7 +24,7 @@ import (
 type Source interface {
 	plan.Runner
 	Read(ctx context.Context) (tree.Tree, error)
-	Capture(ctx context.Context, paneID string, lines int) string
+	Capture(ctx context.Context, paneID string, lines int) (string, error)
 }
 
 // tmuxTimeout bounds the tmux calls of one action. A server that has not
@@ -267,6 +267,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case previewMsg:
 		if m.shown != nil && m.shown.ID == msg.id {
 			m.preview = msg.text
+			if msg.err != nil {
+				m.preview = "could not capture this pane: " + printable(msg.err.Error())
+			}
 		}
 	case tea.KeyMsg:
 		return m.key(msg)
@@ -1049,9 +1052,11 @@ func (m *Model) quit() tea.Cmd {
 	return nil
 }
 
-// previewMsg carries the text captured from pane id for the preview column.
+// previewMsg carries the text captured from pane id for the preview column,
+// or the reason tmux could not capture it.
 type previewMsg struct {
 	id, text string
+	err      error
 }
 
 // refreshPreview points the preview at the pane that the cursor shows. It captures
@@ -1078,6 +1083,7 @@ func (m *Model) refreshPreview() tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := tmuxContext()
 		defer cancel()
-		return previewMsg{id: id, text: src.Capture(ctx, id, 200)}
+		text, err := src.Capture(ctx, id, 200)
+		return previewMsg{id: id, text: text, err: err}
 	}
 }

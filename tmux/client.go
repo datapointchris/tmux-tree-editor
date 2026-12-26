@@ -109,15 +109,16 @@ func (c Client) Read(ctx context.Context) (tree.Tree, error) {
 }
 
 // Capture returns the last lines a pane shows, colors included, for the
-// preview column.
-func (c Client) Capture(ctx context.Context, paneID string, lines int) string {
+// preview column. A pane tmux could not read is an error, never an empty
+// screen.
+func (c Client) Capture(ctx context.Context, paneID string, lines int) (string, error) {
 	out, err := c.Run(ctx, "capture-pane", "-p", "-e", "-t", paneID)
 	if err != nil {
-		return ""
+		return "", err
 	}
 	rows := strings.Split(strings.TrimRight(out, "\n "), "\n")
 	if len(rows) > lines {
 		rows = rows[len(rows)-lines:]
 	}
-	return strings.Join(rows, "\n")
+	return strings.Join(rows, "\n"), nil
 }
