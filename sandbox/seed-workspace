@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Build a workspace in the sandbox's tmux from a layout directory, then attach
 # with the editor open; C-a d leaves and the container ends. The directory
-# holds layout.tsv, one pane a row, and the screen each pane shows. A copy of
+# holds layout.tsv, a header line naming its columns and then one pane a row,
+# and the screen each pane shows. A copy of
 # the host's own layout mounted at /mirror wins over the generic workspace.
 # --detached seeds and exits.
 set -euo pipefail
@@ -15,13 +16,45 @@ mkdir -p "$HOME"
 declare -A last=() first=() layout=()
 order=()
 attach=""
+# The variable each column of layout.tsv fills. The file's first line names
+# its columns in their order, so each field is found by name, not position.
+declare -A variable=([session]=session ["window key"]=key [window]=window ["window layout"]=window_layout
+  [title]=title [command]=command [directory]=path [screen]=screen)
+session="" key="" window="" window_layout="" title="" command="" path="" screen=""
+header=()
 while IFS= read -r line; do
-  if [[ -z $line || $line == '#'* ]]; then
+  if [[ -z $line ]]; then
     continue
+  fi
+  if [[ $line == '#'* ]]; then
+    if ((${#header[@]} == 0)); then
+      line=${line#\#}
+      IFS=$'\t' read -r -a header <<<"${line# }"
+      declare -A named=()
+      for name in "${header[@]}"; do
+        named[$name]=1
+      done
+      for name in "${!variable[@]}"; do
+        if [[ -z ${named[$name]:-} ]]; then
+          echo "seed-workspace: the header of $dir/layout.tsv names no \"$name\" column" >&2
+          exit 1
+        fi
+      done
+    fi
+    continue
+  fi
+  if ((${#header[@]} == 0)); then
+    echo "seed-workspace: $dir/layout.tsv has no header line naming its columns" >&2
+    exit 1
   fi
   # A tab is whitespace to read, which would merge an empty field into the
   # next, so each row is split on a separator read keeps.
-  IFS=$'\x1f' read -r session key window window_layout title command path screen <<<"${line//$'\t'/$'\x1f'}"
+  IFS=$'\x1f' read -r -a cells <<<"${line//$'\t'/$'\x1f'}"
+  for i in "${!header[@]}"; do
+    if [[ -n ${variable[${header[i]}]:-} ]]; then
+      printf -v "${variable[${header[i]}]}" '%s' "${cells[i]:-}"
+    fi
+  done
   path=${path:-$HOME}
   # A mirrored pane may sit where this user cannot create its directory, such as
   # /etc/nixos. It then opens at home.
