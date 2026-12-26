@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"strings"
+	"unicode"
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
@@ -31,6 +32,22 @@ var (
 	rule       = lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
 	reset      = "\x1b[0m"
 )
+
+// printable is text tmux holds, such as a name, a title or a directory, with
+// nothing left in it that a terminal would act on. Any program in a pane can
+// set its title, and a directory or window name can hold any byte, so drawn
+// as given it could set the clipboard, retitle the terminal or overwrite the
+// rows around it. ansi.Strip removes escape sequences but keeps the control
+// bytes a terminal executes, such as BEL and CR, so every control rune goes
+// as well. The tree keeps the text as tmux gave it.
+func printable(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, ansi.Strip(s))
+}
 
 func fit(s string, w int) string {
 	s = ansi.Truncate(s, w, "…")
@@ -124,7 +141,7 @@ func (m *Model) sessionsView(w, h int) string {
 		if m.sessionCloses(s.ID) {
 			note = "closes"
 		}
-		lines = append(lines, m.row(m.markFor(s.ID), s.Name, note, sessionsCol, i, w))
+		lines = append(lines, m.row(m.markFor(s.ID), printable(s.Name), note, sessionsCol, i, w))
 	}
 	return block(lines, w, h)
 }
@@ -136,7 +153,7 @@ func (m *Model) windowsView(w, h int) string {
 		return block(lines, w, h)
 	}
 	for i, win := range s.Windows {
-		name := win.Name
+		name := printable(win.Name)
 		if name == "" {
 			name = "(names itself)"
 		}
@@ -153,11 +170,11 @@ func (m *Model) windowsView(w, h int) string {
 }
 
 func (m *Model) paneText(p tree.Pane) string {
-	label := m.want.Label(p)
+	label := printable(m.want.Label(p))
 	if tree.IsNew(p.ID) && label == "" {
 		label = "(new pane)"
 	}
-	if prog := p.Program(); prog != "" {
+	if prog := printable(p.Program()); prog != "" {
 		return program.Render(prog) + "  " + label
 	}
 	return label
@@ -187,12 +204,12 @@ func (m *Model) previewView(w, h int) string {
 	if p := m.shown; p != nil {
 		details := []string{}
 		if prog := p.Program(); prog != "" {
-			details = append(details, prog)
+			details = append(details, printable(prog))
 		} else if p.Command != "" {
-			details = append(details, p.Command)
+			details = append(details, printable(p.Command))
 		}
 		if p.Path != "" {
-			details = append(details, m.want.Short(p.Path))
+			details = append(details, printable(m.want.Short(p.Path)))
 		}
 		if p.Width > 0 {
 			details = append(details, fmt.Sprintf("%d×%d", p.Width, p.Height))
