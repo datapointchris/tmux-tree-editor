@@ -60,13 +60,17 @@ while IFS= read -r line; do
   # /etc/nixos. It then opens at home.
   mkdir -p "$path" 2>/dev/null || path=$HOME
   run=(fake-pane "${command:-sh}" "$dir/$screen")
+  # tmux format-expands -s, -n, -c and -T, where a #(...) runs a shell command.
+  # A mirrored name, title or path is the host's text, so every # is doubled,
+  # which tmux reads back as one literal #. A -t target is not expanded.
+  at=${path//\#/##}
   if [[ -n ${last[$key]:-} ]]; then
-    pane=$(tmux split-window -d -t "${last[$key]}" -c "$path" -P -F '#{pane_id}' "${run[@]}")
+    pane=$(tmux split-window -d -t "${last[$key]}" -c "$at" -P -F '#{pane_id}' "${run[@]}")
     tmux select-layout -t "$pane" tiled
   elif tmux has-session -t "=$session" 2>/dev/null; then
-    pane=$(tmux new-window -d -t "=$session:" -n "$window" -c "$path" -P -F '#{pane_id}' "${run[@]}")
+    pane=$(tmux new-window -d -t "=$session:" -n "${window//\#/##}" -c "$at" -P -F '#{pane_id}' "${run[@]}")
   else
-    pane=$(tmux new-session -d -s "$session" -n "$window" -c "$path" -x 400 -y 100 -P -F '#{pane_id}' "${run[@]}")
+    pane=$(tmux new-session -d -s "${session//\#/##}" -n "${window//\#/##}" -c "$at" -x 400 -y 100 -P -F '#{pane_id}' "${run[@]}")
     attach=${attach:-$session}
   fi
   if [[ -z ${first[$key]:-} ]]; then
@@ -76,7 +80,7 @@ while IFS= read -r line; do
   last[$key]=$pane
   layout[$key]=$window_layout
   if [[ -n $title ]]; then
-    tmux select-pane -t "$pane" -T "$title"
+    tmux select-pane -t "$pane" -T "${title//\#/##}"
   fi
 done <"$dir/layout.tsv"
 
