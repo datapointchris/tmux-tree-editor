@@ -104,6 +104,27 @@ func TestAWindowLosingItsLastPaneIsHeldOpenUntilTheMoveIsDone(t *testing.T) {
 	}
 }
 
+func TestAHashInATitleOrPathReachesTmuxAsText(t *testing.T) {
+	base := workspace()
+	want := base.Clone()
+	fresh := tree.Pane{ID: "+1", Title: "#1 #(touch owned)", Path: "/tmp/#(id)"}
+	want.Sessions[1].Windows[0].Panes = append(want.Sessions[1].Windows[0].Panes, fresh)
+
+	steps, err := Diff(base, base, want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := commands(steps)
+	for _, c := range []string{
+		"split-window -d -h -t %4 -c /tmp/##(id) -P -F #{pane_id}",
+		"select-pane -t {+1} -T ##1 ##(touch owned)",
+	} {
+		if !slices.Contains(got, c) {
+			t.Fatalf("want %q, with every # doubled so tmux expands nothing, got %v", c, got)
+		}
+	}
+}
+
 func TestAPaneGoneSinceLoadRefuses(t *testing.T) {
 	base := workspace()
 	live := base.Clone()
