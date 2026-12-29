@@ -885,17 +885,37 @@ func (m *Model) create(name string) {
 	}
 }
 
-// holdsSelf reports whether killing id would kill the pane this editor runs in.
-func (m *Model) holdsSelf(id string) bool {
+// holdsSelf reports whether killing id would kill the pane this editor runs
+// in, and if so the column kind and the name of the item id names.
+func (m *Model) holdsSelf(id string) (kind int, name string, ok bool) {
 	if m.self == "" {
-		return false
+		return 0, "", false
 	}
-	at, ok := m.want.Locate().Pane[m.self]
-	if !ok {
-		return false
+	at, found := m.want.Locate().Pane[m.self]
+	if !found {
+		return 0, "", false
 	}
 	s := m.want.Sessions[at[0]]
-	return id == m.self || id == s.ID || id == s.Windows[at[1]].ID
+	w := s.Windows[at[1]]
+	switch id {
+	case s.ID:
+		return sessionsCol, s.Name, true
+	case w.ID:
+		return windowsCol, w.Name, true
+	case m.self:
+		return panesCol, w.Panes[at[2]].Title, true
+	}
+	return 0, "", false
+}
+
+// selfKillRefusal is the status shown when D would kill the pane this editor
+// runs in. Only an editor started outside that kind of item can kill it.
+func selfKillRefusal(kind int, name string) string {
+	holds := "it holds the pane this editor runs in"
+	if kind == panesCol {
+		holds = "it is the pane this editor runs in"
+	}
+	return fmt.Sprintf("cannot kill %s %q: %s; open the editor from another %s to kill it", kinds[kind], name, holds, kinds[kind])
 }
 
 // toggleKill marks the item under the cursor, or every selected one, for
@@ -910,8 +930,8 @@ func (m *Model) toggleKill() tea.Cmd {
 	}
 	keep := true
 	for _, id := range ids {
-		if m.holdsSelf(id) {
-			m.status = "that holds the pane this editor runs in"
+		if kind, name, ok := m.holdsSelf(id); ok {
+			m.status = selfKillRefusal(kind, name)
 			return nil
 		}
 		keep = keep && m.killed[id]
