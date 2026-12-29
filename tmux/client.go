@@ -17,12 +17,18 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/datapointchris/tmux-tree-editor/tree"
 )
 
 // ErrNoTmux is the error Run returns when no tmux binary is on PATH.
 var ErrNoTmux = errors.New("no tmux binary on PATH")
+
+// waitDelay is how long Run waits, once its context has killed tmux, for
+// whatever still holds tmux's output pipes before closing them. The deadline
+// has already passed by then, so it is short.
+const waitDelay = 3 * time.Second
 
 type Client struct {
 	// Socket is the flag pair naming the server: {"-L", name}, {"-S", path},
@@ -32,12 +38,29 @@ type Client struct {
 
 func (c Client) Run(ctx context.Context, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "tmux", append(append([]string{}, c.Socket...), args...)...)
+	// The context kills tmux alone. Output and the stderr buffer read through
+	// pipes, and Wait blocks until every process holding their write ends has
+	// exited, so without WaitDelay a descendant could hold the call past the
+	// deadline.
+	cmd.WaitDelay = waitDelay
 	if len(c.Socket) > 0 {
 		cmd.Env = withoutClientVars(os.Environ())
 	}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
+	// The context is asked first: a killed tmux returns a signaled exit, which
+	// would otherwise read as tmux refusing the command.
+	switch {
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		return "", fmt.Errorf("tmux %s timed out: %w", args[0], ctx.Err())
+	case ctx.Err() != nil:
+		return "", fmt.Errorf("tmux %s: %w", args[0], ctx.Err())
+	case errors.Is(err, exec.ErrWaitDelay):
+		// tmux exited 0, and something it started still held a pipe when the
+		// delay closed it. The output tmux wrote is whole.
+		err = nil
+	}
 	if err != nil {
 		if errors.Is(err, exec.ErrNotFound) {
 			return "", ErrNoTmux
