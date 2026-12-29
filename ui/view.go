@@ -249,6 +249,39 @@ func keyHints(table []action, sep string) string {
 	return strings.Join(shown, sep)
 }
 
+const footerSep = "  "
+
+// hintLines packs the hints of table into lines no wider than w, each key
+// colored. A line breaks only between hints, so no hint is cut in two and
+// none is lost past the right edge.
+func hintLines(table []action, w int) []string {
+	var lines []string
+	line, width := "", 0
+	for _, h := range hints(table) {
+		n := ansi.StringWidth(h)
+		if width > 0 && width+len(footerSep)+n > w {
+			lines = append(lines, line)
+			line, width = "", 0
+		}
+		if width > 0 {
+			line += footerSep
+			width += len(footerSep)
+		}
+		line += keyHint(h)
+		width += n
+	}
+	if line != "" {
+		lines = append(lines, line)
+	}
+	return lines
+}
+
+// columnHeight is the height of the columns: the screen less the header, the
+// footer's status line and as many lines as the footer's hints take.
+func (m *Model) columnHeight() int {
+	return max(m.height-2-len(hintLines(actions, m.width)), 1)
+}
+
 func (m *Model) footer() string {
 	var top string
 	switch m.mode {
@@ -264,7 +297,11 @@ func (m *Model) footer() string {
 	default:
 		top = m.status
 	}
-	return fit(top, m.width) + "\n" + fit(keyHints(actions, "  "), m.width)
+	lines := []string{fit(top, m.width)}
+	for _, l := range hintLines(actions, m.width) {
+		lines = append(lines, fit(l, m.width))
+	}
+	return strings.Join(lines, "\n")
 }
 
 func (m *Model) View() string {
@@ -277,7 +314,7 @@ func (m *Model) View() string {
 	case helping:
 		return m.helpView()
 	}
-	h := m.height - 3
+	h := m.columnHeight()
 	ws := m.widths()
 	cols := []string{m.sessionsView(ws[0], h), m.windowsView(ws[1], h), m.panesView(ws[2], h)}
 	if len(ws) == 4 {
@@ -340,11 +377,62 @@ func (m *Model) reviewView() string {
 	return block(lines, m.width, m.height)
 }
 
-func (m *Model) helpView() string {
-	lines := []string{title.Render("keys"), ""}
-	for _, a := range actions {
-		lines = append(lines, "  "+keySt.Render(fmt.Sprintf("%-12s", strings.Join(a.keys, " ")))+" "+a.help)
+// keyLabel names the keys of a row for the ? overlay. A key that is only
+// whitespace, such as the space bar's " ", is named by another key of the row.
+func keyLabel(a action) string {
+	var shown []string
+	for _, k := range a.keys {
+		if strings.TrimSpace(k) != "" {
+			shown = append(shown, k)
+		}
 	}
-	lines = append(lines, "", faint.Render("any key closes this"))
+	return strings.Join(shown, " ")
+}
+
+// helpRows lists every key beside its description for the ? overlay. The key
+// column is as wide as the widest label, and a description longer than the
+// room left wraps under the description column rather than running past the
+// screen.
+func (m *Model) helpRows() []string {
+	keyWidth := 0
+	for _, a := range actions {
+		keyWidth = max(keyWidth, ansi.StringWidth(keyLabel(a)))
+	}
+	hang := 2 + keyWidth + 2
+	var rows []string
+	for _, a := range actions {
+		lead := "  " + keySt.Render(fmt.Sprintf("%-*s", keyWidth, keyLabel(a))) + "  "
+		for i, row := range strings.Split(ansi.Wrap(a.help, max(m.width-hang, 10), ""), "\n") {
+			if i > 0 {
+				lead = strings.Repeat(" ", hang)
+			}
+			rows = append(rows, lead+row)
+		}
+	}
+	return rows
+}
+
+// helpRoom is how many of the overlay's rows fit between its title and its
+// closing hint, each with a blank line beside it.
+func (m *Model) helpRoom() int { return max(m.height-4, 1) }
+
+// scrollHelp moves the overlay's rows by delta, kept within what scrolling
+// can show.
+func (m *Model) scrollHelp(delta int) {
+	m.helpTop = min(max(m.helpTop+delta, 0), max(len(m.helpRows())-m.helpRoom(), 0))
+}
+
+// helpView shows the overlay. A list taller than the screen scrolls under a
+// title and a closing hint that stay put, so no row is cut off the bottom.
+func (m *Model) helpView() string {
+	rows, room := m.helpRows(), m.helpRoom()
+	closing := "any key closes this"
+	if len(rows) > room {
+		top := min(m.helpTop, len(rows)-room)
+		rows = rows[top : top+room]
+		closing = "j/k scroll, any other key closes this"
+	}
+	lines := append([]string{title.Render("keys"), ""}, rows...)
+	lines = append(lines, "", faint.Render(closing))
 	return block(lines, m.width, m.height)
 }

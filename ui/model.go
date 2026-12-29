@@ -99,6 +99,8 @@ type Model struct {
 	next    int
 	preview string
 	shown   *tree.Pane
+	// helpTop is the first row the ? overlay shows when its rows outrun the screen.
+	helpTop int
 }
 
 // New loads the server. self is the pane the editor runs in, which it refuses
@@ -305,7 +307,15 @@ func (m *Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.mode = browsing
 		return m, nil
 	case helping:
-		m.mode = browsing
+		scrolls := len(m.helpRows()) > m.helpRoom()
+		switch {
+		case scrolls && (k == "j" || k == "down"):
+			m.scrollHelp(1)
+		case scrolls && (k == "k" || k == "up"):
+			m.scrollHelp(-1)
+		default:
+			m.mode = browsing
+		}
 		return m, nil
 	}
 	if k == "ctrl+c" {
@@ -423,7 +433,7 @@ func init() {
 		{[]string{"u"}, "u undo", "undo the last edit", (*Model).undoLast},
 		{[]string{"w"}, "w apply", "review the plan, then apply it with y", func(m *Model) tea.Cmd { m.closing = false; return m.review() }},
 		{[]string{"R"}, "", "reload from tmux, discarding the edit", (*Model).reload},
-		{[]string{"?"}, "? keys", "show these keys", func(m *Model) tea.Cmd { m.mode = helping; return nil }},
+		{[]string{"?"}, "? keys", "show these keys", func(m *Model) tea.Cmd { m.mode, m.helpTop = helping, 0; return nil }},
 		{[]string{"q"}, "q close", "close; with anything staged, show the plan to apply or discard", (*Model).quit},
 	}
 }
@@ -451,7 +461,7 @@ func (m *Model) jump(delta int) {
 	}
 }
 
-func (m *Model) halfScreen() int { return max(1, (m.height-3)/2) }
+func (m *Model) halfScreen() int { return max(1, m.columnHeight()/2) }
 
 // toggleSelect selects or unselects the window or pane under the cursor and
 // moves down, as space does in yazi. A selection holds one kind, so selecting
