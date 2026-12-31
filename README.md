@@ -107,6 +107,7 @@ instead: every session, window and pane, with each pane's title, program,
 directory, size and screen. Copying runs only `list-sessions`, `list-panes`,
 `capture-pane` and `display-message` against your server. The copy is written under
 `~/.cache/tmux-tree-editor/mirror`, and it holds whatever your panes show.
+So the task keeps `~/.cache/tmux-tree-editor` open to you alone.
 
 ## Development
 

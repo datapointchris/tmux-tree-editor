@@ -60,6 +60,10 @@ tasks:
       MIRROR:
         sh: echo "${XDG_CACHE_HOME:-$HOME/.cache}/tmux-tree-editor/mirror"
     cmds:
+      # The copy holds every pane's screen, so only its owner may enter the
+      # directory above it. The copy itself keeps the default mode, because
+      # the container's own user reads it through the bind mount.
+      - mkdir -p "$(dirname "{{.MIRROR}}")" && chmod 700 "$(dirname "{{.MIRROR}}")"
       - sandbox/mirror-host-layout "{{.MIRROR}}"
       - >-
         docker run --rm -it --hostname "$(cat "{{.MIRROR}}/host")" -e HOME="$(cat "{{.MIRROR}}/home")"
