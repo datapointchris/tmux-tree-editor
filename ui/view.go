@@ -34,12 +34,14 @@ var (
 )
 
 // printable is text tmux holds, such as a name, a title or a directory, with
-// nothing left in it that a terminal would act on. Any program in a pane can
-// set its title, and a directory or window name can hold any byte, so drawn
-// as given it could set the clipboard, retitle the terminal or overwrite the
-// rows around it. ansi.Strip removes escape sequences but keeps the control
-// bytes a terminal executes, such as BEL and CR, so every control rune goes
-// as well. The tree keeps the text as tmux gave it.
+// nothing left in it that a terminal would act on. A plan step or a status
+// message that quotes such text, or a tmux error, is drawn through it too.
+// Any program in a pane can set its title and the command tmux reports, and
+// a directory or window name can hold any byte, so drawn as given it could
+// set the clipboard, retitle the terminal or overwrite the rows around it.
+// ansi.Strip removes escape sequences but keeps the control bytes a terminal
+// executes, such as BEL and CR, so every control rune goes as well. The tree
+// and the plan keep the text as tmux gave it.
 func printable(s string) string {
 	return strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
@@ -290,12 +292,12 @@ func (m *Model) footer() string {
 	case quitting:
 		top = fmt.Sprintf("discard %d staged changes and quit?  ", m.staged) + keyHints(quitKeys, "  ")
 		if m.status != "" {
-			top = m.status + "; " + top
+			top = printable(m.status) + "; " + top
 		}
 	case moving:
 		top = "moving: " + strings.Join(hints(moveKeys), ", ")
 	default:
-		top = m.status
+		top = printable(m.status)
 	}
 	lines := []string{fit(top, m.width)}
 	for _, l := range hintLines(actions, m.width) {
@@ -362,7 +364,7 @@ func (m *Model) reviewView() string {
 		switch {
 		case s.Shown:
 			n++
-			lines = append(lines, faint.Render(fmt.Sprintf("  %2d  ", n))+kindStyle(s.Kind).Render(s.Say))
+			lines = append(lines, faint.Render(fmt.Sprintf("  %2d  ", n))+kindStyle(s.Kind).Render(printable(s.Say)))
 		case s.Kind == plan.Mechanic:
 			mechanics++
 		}
